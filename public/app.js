@@ -167,9 +167,11 @@ function hideMessage() {
   }
 }
 
-document
-  .getElementById("closeMessageBtn")
-  .addEventListener("click", hideMessage);
+const closeMessageBtn = document.getElementById("closeMessageBtn");
+
+if (closeMessageBtn) {
+  closeMessageBtn.addEventListener("click", hideMessage);
+}
 
 function shortenAddress(address) {
   if (!address) return "—";
@@ -247,63 +249,97 @@ async function connectWallet() {
 async function initializeConnection(account) {
   const previousPolicyId = currentPolicyId;
 
-  currentAccount = account;
-  currentAccountRoles = [];
+  try {
+    currentAccount = account;
+    currentAccountRoles = [];
 
-  elements.roleValue.textContent = "Nustatomi vaidmenys...";
+    elements.roleValue.textContent = "Nustatomi vaidmenys...";
+    provider = new ethers.BrowserProvider(window.ethereum);
+    const chainIdHex = await window.ethereum.request({
+      method: "eth_chainId",
+    });
+    const chainId = BigInt(chainIdHex).toString();
 
-  provider = new ethers.BrowserProvider(window.ethereum);
-  signer = await provider.getSigner(account);
+    console.log("INITIALIZE NETWORK:", chainId);
 
-  const network = await provider.getNetwork();
-  const chainId = network.chainId.toString();
+    correctNetwork = chainId === expectedChainId;
+    elements.accountValue.textContent = shortenAddress(account);
+    elements.networkValue.textContent = getNetworkName(chainId);
+    elements.contractValue.textContent = isContractAddressConfigured()
+      ? shortenAddress(contractAddress)
+      : "Nesukonfigūruota";
+    elements.connectionStatus.textContent = correctNetwork
+      ? "Prijungta"
+      : "Netinkamas tinklas";
+    elements.connectionStatus.className = correctNetwork
+      ? "status-pill success"
+      : "status-pill danger";
+    elements.connectBtn.textContent = "Piniginė prijungta";
+    updateNetworkBadge(chainId);
 
-  correctNetwork = chainId === expectedChainId;
+    if (!correctNetwork) {
+      signer = null;
+      contract = null;
+      authorizedInsurer = null;
+      currentAccountRoles = [];
 
-  elements.accountValue.textContent = shortenAddress(account);
-  elements.networkValue.textContent = getNetworkName(chainId);
+      elements.policyCount.textContent = "—";
+      elements.roleValue.textContent = "Netinkamas tinklas";
+      document.getElementById("walletBalance").textContent = "— ETH";
+      clearPolicy();
+      await updateTransactionHistory();
 
-  elements.contractValue.textContent = isContractAddressConfigured()
-    ? shortenAddress(contractAddress)
-    : "Nesukonfigūruota";
+      showMessage(
+        "Netinkamas tinklas! Pasirinkite Hardhat Local (Chain ID 31337). Poliso duomenys ir veiksmai laikinai neprieinami.",
+        "warning",
+      );
 
-  elements.connectionStatus.textContent = "Prijungta";
-  elements.connectionStatus.className = "status-pill success";
-  elements.connectBtn.textContent = "Piniginė prijungta";
+      return;
+    }
 
-  updateNetworkBadge(chainId);
+    if (!isContractAddressConfigured()) {
+      signer = null;
+      contract = null;
 
-  if (!isContractAddressConfigured()) {
-    contract = null;
-    clearPolicy();
-    return;
-  }
+      clearPolicy();
 
-  contract = new ethers.Contract(contractAddress, contractABI, signer);
+      showMessage("Neteisingas išmaniosios sutarties adresas.", "error");
 
-  if (!correctNetwork) {
-    showMessage(
-      "Netinkamas tinklas. Pasirinkite Hardhat Local (Chain ID 31337).",
-      "error",
-    );
+      return;
+    }
 
-    clearPolicy();
+    signer = await provider.getSigner(account);
+
+    contract = new ethers.Contract(contractAddress, contractABI, signer);
+
+    authorizedInsurer = await contract.authorizedInsurer();
     await updatePolicyCount();
-    return;
-  }
+    await updateWalletBalance();
+    await updateTransactionHistory();
+    await updateAccountRoles();
 
-  authorizedInsurer = await contract.authorizedInsurer();
+    if (previousPolicyId !== null) {
+      await loadPolicy(previousPolicyId);
+    } else {
+      clearPolicy();
+    }
 
-  await updatePolicyCount();
-  await updateWalletBalance();
-  await updateTransactionHistory();
+    console.log("Prisijungimas sėkmingas!");
+    console.log("Paskyra:", account);
+    console.log("Tinklas:", chainId);
+    console.log("Sutartis:", contractAddress);
+  } catch (error) {
+    console.error("Prisijungimo inicializavimo klaida:", error);
 
-  await updateAccountRoles();
+    signer = null;
+    contract = null;
+    authorizedInsurer = null;
+    correctNetwork = false;
 
-  if (previousPolicyId !== null) {
-    await loadPolicy(previousPolicyId);
-  } else {
-    clearPolicy();
+    elements.connectionStatus.textContent = "Prisijungimo klaida";
+    elements.connectionStatus.className = "status-pill danger";
+
+    handleError(error);
   }
 }
 
@@ -609,51 +645,67 @@ async function executeTransaction(title, action) {
       "Nėra tinkamo prisijungimo prie išmaniosios sutarties.",
       "error",
     );
-    return;
+    return false;
   }
 
-  if (transactionPending) return;
+  if (transactionPending) return false;
 
   transactionPending = true;
   updateActionVisibility();
 
   try {
     showTransaction(title, "Patvirtinkite transakciją MetaMask piniginėje.");
+    let tx;
 
-    const tx = await action();
+    try {
+      tx = await action();
+    } catch (error) {
+      handleError(error);
+      return false;
+    }
 
     elements.txTitle.textContent = "Transakcija pateikta";
     elements.txText.textContent = "Laukiama, kol tinklas ją patvirtins.";
+    let receipt;
 
-    const receipt = await tx.wait();
+    try {
+      receipt = await tx.wait();
 
-    if (!receipt || receipt.status !== 1) {
-      throw new Error("Transakcija nebuvo sėkmingai patvirtinta.");
+      if (!receipt || receipt.status !== 1) {
+        throw new Error("Transakcija nebuvo sėkmingai patvirtinta.");
+      }
+    } catch (error) {
+      handleError(error);
+      return false;
     }
 
     elements.txTitle.textContent = "Transakcija patvirtinta";
     elements.txText.textContent = "Atnaujinami poliso duomenys.";
 
-    await updatePolicyCount();
-    await updateWalletBalance();
-    await updateTransactionHistory();
+    try {
+      await updatePolicyCount();
+      await updateWalletBalance();
+      await updateTransactionHistory();
+      await updateAccountRoles();
 
-    await updateAccountRoles();
+      if (currentPolicyId !== null) {
+        await loadPolicy(currentPolicyId);
+      }
 
-    if (currentPolicyId !== null) {
-      await loadPolicy(currentPolicyId);
+      showMessage("Transakcija sėkmingai patvirtinta.", "success");
+    } catch (error) {
+      console.error("Duomenų atnaujinimo klaida:", error);
+
+      showMessage(
+        "Transakcija patvirtinta, tačiau nepavyko atnaujinti visų duomenų. Atnaujinkite puslapį.",
+        "warning",
+      );
     }
 
-    showMessage("Transakcija sėkmingai patvirtinta.", "success");
     return true;
-  } catch (error) {
-    handleError(error);
-    return false;
   } finally {
     transactionPending = false;
-
     hideTransaction();
-
     updateActionVisibility();
   }
 }
@@ -664,6 +716,12 @@ async function createPolicy(event) {
   try {
     if (!contract || !signer || !correctNetwork || !authorizedInsurer) {
       throw new Error("Pirmiausia prisijunkite prie tinkamo tinklo.");
+    }
+
+    const account = await signer.getAddress();
+
+    if (account.toLowerCase() !== authorizedInsurer.toLowerCase()) {
+      throw new Error("Polisą gali sukurti tik įgaliotas draudikas.");
     }
 
     const client = elements.newClient.value.trim();
@@ -719,12 +777,6 @@ async function createPolicy(event) {
     elements.createForm.reset();
 
     await loadLatestPolicy();
-
-    const account = await signer.getAddress();
-
-    if (account.toLowerCase() !== authorizedInsurer.toLowerCase()) {
-      throw new Error("Polisą gali sukurti tik draudikas.");
-    }
   } catch (error) {
     handleError(error);
   }
@@ -861,42 +913,171 @@ function handleAccountsChanged(accounts) {
   initializeConnection(accounts[0]).catch(handleError);
 }
 
-function handleChainChanged() {
-  window.location.reload();
+async function handleChainChanged(chainIdHex) {
+  try {
+    console.log("NETWORK CHANGED:", chainIdHex);
+
+    contract = null;
+    signer = null;
+    authorizedInsurer = null;
+    correctNetwork = false;
+
+    currentPolicy = null;
+    currentPolicyId = null;
+    currentAccountRoles = [];
+
+    elements.connectionStatus.textContent = "Tikrinamas tinklas...";
+    elements.connectionStatus.className = "status-pill warning";
+
+    elements.networkValue.textContent = getNetworkName(
+      BigInt(chainIdHex).toString(),
+    );
+
+    updateNetworkBadge(BigInt(chainIdHex).toString());
+
+    elements.policyCount.textContent = "—";
+    elements.roleValue.textContent = "Tikrinamas tinklas...";
+    document.getElementById("walletBalance").textContent = "— ETH";
+    clearPolicy();
+
+    const accounts = await window.ethereum.request({
+      method: "eth_accounts",
+    });
+
+    if (accounts && accounts.length > 0) {
+      await initializeConnection(accounts[0]);
+    } else {
+      handleAccountsChanged([]);
+    }
+  } catch (error) {
+    handleError(error);
+  }
+}
+
+let networkCheckInProgress = false;
+
+async function checkCurrentNetwork() {
+  if (!window.ethereum || networkCheckInProgress) return;
+
+  networkCheckInProgress = true;
+
+  try {
+    const chainIdHex = await window.ethereum.request({
+      method: "eth_chainId",
+    });
+
+    const chainId = BigInt(chainIdHex).toString();
+
+    if (chainId !== expectedChainId) {
+      if (correctNetwork || contract || signer) {
+        console.log("APTIKTAS NETINKAMAS TINKLAS:", chainId);
+
+        correctNetwork = false;
+        contract = null;
+        signer = null;
+        authorizedInsurer = null;
+
+        currentPolicy = null;
+        currentPolicyId = null;
+        currentAccountRoles = [];
+
+        elements.connectionStatus.textContent = "Netinkamas tinklas";
+        elements.connectionStatus.className = "status-pill danger";
+
+        elements.networkValue.textContent = getNetworkName(chainId);
+        updateNetworkBadge(chainId);
+
+        elements.policyCount.textContent = "—";
+        elements.roleValue.textContent = "Netinkamas tinklas";
+
+        document.getElementById("walletBalance").textContent = "— ETH";
+
+        clearPolicy();
+
+        await updateTransactionHistory();
+      }
+
+      showMessage(
+        "Netinkamas tinklas! Aptiktas: " +
+          getNetworkName(chainId) +
+          ". Pasirinkite Hardhat Local (31337).",
+        "warning",
+      );
+
+      return;
+    }
+
+    if (!correctNetwork || !contract) {
+      const accounts = await window.ethereum.request({
+        method: "eth_accounts",
+      });
+
+      if (accounts && accounts.length > 0) {
+        await initializeConnection(accounts[0]);
+      }
+    }
+  } catch (error) {
+    console.error("Tinklo tikrinimo klaida:", error);
+  } finally {
+    networkCheckInProgress = false;
+  }
 }
 
 function handleError(error) {
   console.error("DApp klaida:", error);
 
+  const errorCode = error?.code;
+
+  const errorText = [
+    error?.reason,
+    error?.shortMessage,
+    error?.info?.error?.message,
+    error?.error?.message,
+    error?.data?.message,
+    error?.cause?.message,
+    error?.message,
+  ]
+    .filter(Boolean)
+    .join(" ")
+    .toLowerCase();
+
   let message = "Įvyko netikėta klaida. Bandykite dar kartą.";
 
-  const errorCode = error?.code;
-  const errorText = (
-    error?.reason ||
-    error?.shortMessage ||
-    error?.message ||
-    ""
-  ).toLowerCase();
-
-  if (errorCode === 4001 || errorCode === "ACTION_REJECTED") {
-    message = "Transakcija atšaukta MetaMask piniginėje.";
-  } else if (errorCode === "INSUFFICIENT_FUNDS") {
-    message = "Nepakanka ETH lėšų transakcijai ir tinklo mokesčiui.";
-  } else if (
+  if (
+    errorCode === 4001 ||
+    errorCode === "ACTION_REJECTED" ||
     errorText.includes("user rejected") ||
     errorText.includes("rejected the request")
   ) {
-    message = "Transakcija atmesta piniginėje.";
+    message = "Transakcija atšaukta MetaMask piniginėje.";
   } else if (
-    errorText.includes("reserve") ||
-    errorText.includes("coverage must be greater")
+    errorCode === "INSUFFICIENT_FUNDS" ||
+    errorText.includes("insufficient funds")
   ) {
+    message = "Nepakanka ETH lėšų transakcijai ir tinklo mokesčiui.";
+  } else if (errorText.includes("only authorized insurer")) {
+    message = "Šį veiksmą gali atlikti tik įgaliotas draudikas.";
+  } else if (errorText.includes("only client")) {
+    message = "Šį veiksmą gali atlikti tik poliso klientas.";
+  } else if (errorText.includes("only assessor")) {
+    message = "Šį veiksmą gali atlikti tik žalų vertintojas.";
+  } else if (errorText.includes("only insurer")) {
+    message = "Šį veiksmą gali atlikti tik poliso draudikas.";
+  } else if (errorText.includes("policy does not exist")) {
+    message = "Polisas su tokiu ID neegzistuoja.";
+  } else if (errorText.includes("wrong state")) {
+    message = "Šio veiksmo negalima atlikti esant dabartinei poliso būsenai.";
+  } else if (errorText.includes("wrong premium amount")) {
+    message = "Sumokėta neteisinga draudimo įmokos suma.";
+  } else if (errorText.includes("invalid claim amount")) {
+    message = "Nurodyta netinkama žalos suma.";
+  } else if (errorText.includes("eth transfer failed")) {
+    message = "Nepavyko atlikti ETH pervedimo. Transakcija buvo atšaukta.";
+  } else if (errorText.includes("reserve must exceed premium")) {
     message = "Draudimo rezervas turi būti didesnis už įmoką.";
-  } else if (
-    errorText.includes("insufficient") ||
-    errorText.includes("funds")
-  ) {
-    message = "Nepakanka ETH lėšų šiam veiksmui.";
+  } else if (errorText.includes("execution reverted")) {
+    message =
+      "Išmanioji sutartis atmetė veiksmą. Patikrinkite poliso būseną ir savo teises.";
   } else if (error?.reason) {
     message = error.reason;
   } else if (error?.shortMessage) {
@@ -928,11 +1109,6 @@ elements.approveBtn.addEventListener("click", approveClaim);
 elements.rejectBtn.addEventListener("click", rejectClaim);
 elements.cancelInsurerBtn.addEventListener("click", cancelByInsurer);
 elements.cancelClientBtn.addEventListener("click", cancelByClient);
-
-if (window.ethereum) {
-  window.ethereum.on("accountsChanged", handleAccountsChanged);
-  window.ethereum.on("chainChanged", handleChainChanged);
-}
 
 clearPolicy();
 
@@ -986,4 +1162,20 @@ async function updateAccountRoles() {
     console.error("Nepavyko nustatyti paskyros vaidmenų:", error);
     elements.roleValue.textContent = "Nepavyko nustatyti vaidmens";
   }
+}
+
+if (window.ethereum) {
+  window.ethereum.on("accountsChanged", handleAccountsChanged);
+  window.ethereum.on("chainChanged", handleChainChanged);
+
+  window.ethereum
+    .request({
+      method: "eth_accounts",
+    })
+    .then(async (accounts) => {
+      if (accounts && accounts.length > 0) {
+        await initializeConnection(accounts[0]);
+      }
+    })
+    .catch(handleError);
 }
