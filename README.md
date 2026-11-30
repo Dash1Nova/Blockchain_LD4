@@ -1,65 +1,77 @@
 # Blockchain_LD4
 
-## GUI veiksmų sąsaja su išmaniosios sutarties funkcijomis
+# Automobilių draudimo DApp dujų sąnaudų analizė
 
-Vartotojo sąsajoje (GUI) atliekami veiksmai yra susieti su atitinkamomis išmaniosios sutarties funkcijomis:
+Bandymas atliktas naudojant lokalią Hardhat blokų grandinę. Prieš bandymą iš naujo paleistas Hardhat mazgas ir iš naujo įdiegta išmanioji sutartis.
 
-- Piniginės prijungimas – prisijungiama prie „MetaMask“ ir nustatoma vartotojo paskyra.
-- Draudimo poliso sukūrimas – kviečiama sutarties funkcija createPolicy().
-- Polisų peržiūra – funkcijos getPolicy() ir getPolicyCount().
-- Žalos prašymo pateikimas – kviečiama submitClaim().
-- Žalos prašymo patvirtinimas arba atmetimas – naudojama approveClaim() arba rejectClaim().
-- Išmokos išmokėjimas – kviečiama payClaim().
-- Operacijų istorijos peržiūra – nuskaitomi sutarties įvykiai (events) ir operacijų duomenys.
+## Bandymo aplinka
 
-## v0.3
+- **Tinklas:** Hardhat Local Network
+- **Chain ID:** `31337` (`0x7a69`)
+- **RPC adresas:** `http://127.0.0.1:8545`
+- **Išmaniųjų sutarčių biblioteka:** Solidity
+- **JavaScript biblioteka:** ethers.js `6.13.5`
+- **Bandymo scenarijus:** draudikas sukuria draudimo polisą, klientas jį įsigyja, o vėliau klientas pateikia draudimo išmokos prašymą.
+- **Rezultatų šaltinis:** patvirtintų transakcijų kvitai (`transaction receipts`), kuriuose pateikiami `gasUsed` ir `effectiveGasPrice`.
 
-V0.3 versijoje pasirinkau dvi tobulinimo kryptis: `Automatizuotų testų išplėtimas` (todėl, kad v0.2 versijoje jau buvo pagrindiniai testai, tikrinantys įprastą draudimo proceso eigą, dalyvių teises, neteisingus duomenis ir poliso atšaukimą, tačiau norėjau patikrinti ir rečiau pasitaikančius (pvz., kaip sutartis elgiasi susidūrusi su nepakankamu pinigų kiekiu bei dar vienu neautorizuotu veiksmu, taip pat tikrinamos įgalioto draudiko teises situacijoje, kai sutarties balanso nepakanka visai išmokai atlikti.) scenarijus.) ir `DApp klaidų apdorojimo bei naudotojo informavimo tobulinimas` (todėl, kad svarbu ne tik užtikrinti, jog nepavykusios transakcijos nepakeistų išmaniosios sutarties būsenos, bet ir aiškiai informuoti naudotoją apie nesėkmės priežastį).
+## Transakcijų rezultatai
 
-### Automatizuotų testų papildymas
+| Veiksmas / sutarties funkcija              | Kokius duomenis keičia                                                                                                                                                             | Faktiškai sunaudotas gas (`gasUsed`) |
+| ------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -----------------------------------: |
+| Poliso sukūrimas – `createPolicy()`        | Sukuriamas naujas draudimo polisas, įrašomi kliento ir žalos vertintojo adresai, automobilio informacija, draudimo įmoka ir draudimo apsaugos suma. Padidinamas polisų skaitiklis. |                          **177 175** |
+| Poliso įsigijimas – `buyPolicy()`          | Atnaujinama poliso būsena – jis pažymimas kaip įsigytas. Į sutartį pervedama nustatyta ETH suma.                                                                                   |                           **54 442** |
+| Žalos prašymo pateikimas – `submitClaim()` | Poliso įraše išsaugoma prašoma išmokos suma ir žalos priežastis, atnaujinama prašymo būsena.                                                                                       |                           **84 803** |
 
-v0.2 versijoje buvo 20 automatizuotų testų. v0.3 versijoje testų rinkinys papildytas trimis naujais testais.
+## Transakcijų mokesčio apskaičiavimas
 
-**Nepakankamas kliento ETH kiekis įmokai ir gas mokesčiui**
+Transakcijos tinklo mokestis apskaičiuojamas pagal formulę:
 
-Pridėtas testas, kuris dirbtinai nustato kliento piniginės balansą lygų poliso įmokai. Tokiu atveju klientui nebelieka ETH transakcijos gas mokesčiui padengti. Tikrinama, ar poliso įsigijimo transakcija nepavyksta, poliso būsena lieka `Created`, o išmaniosios sutarties balansas nepasikeičia.
+`Mokestis = gasUsed × effectiveGasPrice`
 
-**Nepakankamas išmaniosios sutarties balansas žalos išmokai**
+Poliso sukūrimo transakcijos duomenys:
 
-Pridėtas testas, kuris po žalos prašymo pateikimo dirbtinai sumažina išmaniosios sutarties ETH balansą iki 0,5 ETH. Šios sumos nepakanka visai žalos išmokai atlikti. Tikrinama, ar žalos patvirtinimo transakcija atmetama, poliso būsena lieka `ClaimSubmitted`, o kliento balansas nepasikeičia. Taip pat patikrinama, ar nepavykus transakcijai neįvyksta dalinis lėšų pervedimas. Šiame teste naudojamas „Hardhat“ metodas `hardhat_setBalance`, todėl tai yra dirbtinai sukurta testavimo situacija, o ne įprastas naudotojo veiksmas.
+- `gasUsed`: 177 175
+- `effectiveGasPrice`: 1 520 545 758 wei
+- Apskaičiuotas mokestis: **0,00026940269467365 ETH**
 
-**Neįgalioto asmens bandymas sukurti polisą**
+Skaičiavimas:
 
-Pridėtas testas, kuris patikrina, ar asmuo, neturintis įgalioto draudiko teisių, gali sukurti naują polisą.
-Tikrinama, ar transakcija atmetama ir ar poliso skaitiklis `policyCount` nepasikeičia. Taip patvirtinama, kad poliso kūrimą kontroliuoja ne tik naudotojo sąsaja, bet ir pati išmanioji sutartis.
+`177175 × 1520545758 = 269402694673650 wei`
 
-**Nauji testai sėkmingai praėjo.**
+Svarbu atskirti tinklo mokestį nuo pačios transakcijos metu pervedamos ETH sumos. Poliso sukūrimo transakcijoje papildomai į sutartį buvo pervesta **1 ETH** (`value`), o tinklo mokestis sudarė **0,00026940269467365 ETH**. Šios sumos turi skirtingą paskirtį: 1 ETH yra sutarties funkcijai perduodama suma, o tinklo mokestis sumokamas už transakcijos vykdymą.
 
-### DApp klaidų apdorojimo bei naudotojo informavimo tobulinimas
+## Rezultatų palyginimas ir paaiškinimas
 
-Keli ekranvaizdžiai patobulintų pranešimų pateikimo:
+- Daugiausiai dujų sunaudojo `createPolicy()` funkcija – **177 175 gas**. Taip yra todėl, kad kuriant polisą reikia įrašyti kelis naujus duomenis į išmaniosios sutarties saugyklą: adresus, automobilio informaciją, draudimo įmoką, draudimo apsaugos sumą ir kitus poliso laukus. Taip pat atnaujinamas polisų skaitiklis.
 
-**Transakcijos būsenos atvaizdavimas**: Naudotojui aiškiau parodomas sėkmingos transakcijos pranešimas, kada ji yra patvirtinta MetaMask piniginėje.
+- `submitClaim()` sunaudojo **84 803 gas**. Šios funkcijos metu atnaujinami jau egzistuojančio poliso duomenys – įrašoma prašoma išmoka, jos priežastis ir prašymo būsena. Tai yra mažiau duomenų nei kuriant visą naują polisą, todėl sunaudojama mažiau gas.
 
-**MetaMask transakcijos atšaukimas**: Papildytas klaidų apdorojimas, kad naudotojui būtų pateikiamas aiškus pranešimas, kai jis pats atšaukia transakciją piniginėje.
+- Mažiausiai dujų sunaudojo `buyPolicy()` – **54 442 gas**. Šios funkcijos metu daugiausia pakeičiama poliso būsena ir apdorojamas ETH pervedimas. Jai nereikia įrašyti tiek daug naujų duomenų kaip poliso kūrimo funkcijai.
 
-**Nepakankamas ETH balansas**: Pridėtas atskiras pranešimas, informuojantis naudotoją, kai piniginėje nepakanka ETH transakcijai atlikti.
+Taigi rezultatų skirtumus galima paaiškinti atliekamų veiksmų sudėtingumu ir išmaniosios sutarties saugyklos pakeitimų kiekiu. Naujo poliso sukūrimas reikalauja daugiau skaičiavimo ir saugyklos operacijų nei esamo poliso būsenos pakeitimas.
 
-**Išmaniosios sutarties klaidos**: Apdorojamos sutarties grąžinamos klaidos, pavyzdžiui, kai polisas yra netinkamos būsenos.
+## Duomenų skaitymas naudojant `eth_call`
 
-- Taip pat taikomas minimalaus sąsajos turinio principas – naudotojui rodomi tik jo vaidmeniui aktualūs veiksmai ir įvesties laukai. Vis dėlto mygtukų slėpimas nėra saugumo priemonė: teisės atlikti veiksmus papildomai tikrinamos pačioje išmaniojoje sutartyje.
+DApp taip pat gali nuskaityti išmaniosios sutarties duomenis nenaudodama būseną keičiančios transakcijos. Pavyzdžiui, galima nuskaityti bendrą sukurtų polisų skaičių, iškviečiant `policyCount()` funkciją.
 
-### v0.2 ir v0.3 versijų palyginimas
+Naudotas skaitymo veiksmas:
 
-| Sritis                                      | v0.2 versija                                                                                                                      | v0.3 versija                                                                                                           |
-| ------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| Išmaniosios sutarties logika                | Įgyvendintas pagrindinis draudimo procesas: poliso kūrimas, įsigijimas, žalos pateikimas, patvirtinimas, atmetimas ir atšaukimas. | Pagrindinė draudimo proceso logika iš esmės nepakeista. Daugiausia dėmesio skirta testų ir DApp patobulinimams.        |
-| Automatizuoti testai                        | 20 testų, tikrinančių pagrindinį procesą, dalyvių teises, neteisingus duomenis ir atšaukimus.                                     | 23 testai. Pridėti 3 nauji testai, tikrinantys papildomus nesėkmės scenarijus.                                         |
-| Nepakankamas kliento ETH balansas           | Atskirai netikrinta situacija, kai klientui nepakanka ETH įmokai ir gas mokesčiui.                                                | Pridėtas testas, tikrinantis, ar transakcija atmetama ir poliso būsena nepasikeičia.                                   |
-| Nepakankamas išmaniosios sutarties balansas | Atskirai netikrinta situacija, kai sutarties balanso nepakanka visai žalos išmokai.                                               | Pridėtas testas, tikrinantis, ar žalos išmokos transakcija atmetama ir neįvyksta dalinis lėšų pervedimas.              |
-| Klaidų apdorojimas                          | Įgyvendintas pagrindinis klaidų apdorojimas.                                                                                      | Patobulinti pranešimai apie MetaMask atšauktas transakcijas, nepakankamą ETH balansą ir išmaniosios sutarties klaidas. |
-| Pagrindinis tikslas                         | Įgyvendinti veikiantį draudimo procesą ir pagrindinius jo testus.                                                                 | Padidinti projekto patikimumą, išplėsti testavimą ir pagerinti naudotojo informavimą.                                  |
+```javascript
+const data = contract.interface.encodeFunctionData("policyCount");
 
-### DI naudojimas ir pasiūlymų vertinimas
+const result = await provider.call({
+  to: contractAddress,
+  data,
+});
 
-Kuriant sprendimus, buvo naudotas „ChatGPT“ (GPT-6). Taip pat buvo prašoma pasiūlyti projekto tobulinimo kryptis, automatizuotus testus ir geresnį klaidų apdorojimą. DI pasiūlymai buvo vertinami pagal tai, ar jie atitinka užduoties reikalavimus, ar pagerina projekto patikimumą.
+const decoded = contract.interface.decodeFunctionResult("policyCount", result);
+
+console.log("Polisų skaičius:", decoded[0].toString());
+```
+
+Šis kvietimas naudoja `eth_call`. Mazgas vykdo išmaniosios sutarties funkciją ir grąžina rezultatą, tačiau pakeitimai nėra išsaugomi blokų grandinėje. Dėl to nesukuriama nauja transakcija, ji neįtraukiama į bloką ir vartotojui nereikia mokėti tinklo transakcijos mokesčio. Nors mazgas atlieka skaičiavimą, `eth_call` yra tik duomenų skaitymo užklausa, ji nekeičia sutarties būsenos. Ji neturi tokio paties poveikio blokų grandinės būsenai kaip, pavyzdžiui, `createPolicy()`, `buyPolicy()` ar `submitClaim()`.
+
+**Palyginimas:**
+
+- `eth_call` – nuskaito duomenis, nekeičia sutarties būsenos, nesukuria transakcijos ir vartotojas nemoka tinklo transakcijos mokesčio.
+- Būseną keičianti transakcija – vykdo sutarties funkciją, pakeičia blokų grandinės būseną, yra patvirtinama bloke ir turi `gasUsed` bei tinklo mokestį.
