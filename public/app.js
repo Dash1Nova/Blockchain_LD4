@@ -1,4 +1,4 @@
-const contractAddress = "0xA51c1fc2f0D1a1b8494Ed1FE312d7C3a78Ed91C0";
+const contractAddress = "0x5FbDB2315678afecb367f032d93F642f64180aa3";
 const expectedChainId = "31337";
 let authorizedInsurer = null;
 
@@ -166,10 +166,6 @@ function hideMessage() {
     elements.globalMessage.classList.add("hidden");
   }
 }
-
-document
-  .getElementById("closeMessageBtn")
-  .addEventListener("click", hideMessage);
 
 document
   .getElementById("closeMessageBtn")
@@ -666,6 +662,10 @@ async function createPolicy(event) {
   event.preventDefault();
 
   try {
+    if (!contract || !signer || !correctNetwork || !authorizedInsurer) {
+      throw new Error("Pirmiausia prisijunkite prie tinkamo tinklo.");
+    }
+
     const client = elements.newClient.value.trim();
     const assessor = elements.newAssessor.value.trim();
     const carInfo = elements.newCar.value.trim();
@@ -720,10 +720,6 @@ async function createPolicy(event) {
 
     await loadLatestPolicy();
 
-    if (!contract || !signer || !correctNetwork || !authorizedInsurer) {
-      throw new Error("Pirmiausia prisijunkite prie tinkamo tinklo.");
-    }
-
     const account = await signer.getAddress();
 
     if (account.toLowerCase() !== authorizedInsurer.toLowerCase()) {
@@ -767,11 +763,13 @@ async function submitClaim(event) {
       );
     }
 
-    await executeTransaction("Pateikiamas žalos prašymas", () =>
+    const success = await executeTransaction("Pateikiamas žalos prašymas", () =>
       contract.submitClaim(currentPolicyId, amountWei, reason),
     );
 
-    elements.claimForm.reset();
+    if (success) {
+      elements.claimForm.reset();
+    }
   } catch (error) {
     handleError(error);
   }
@@ -834,6 +832,12 @@ function handleAccountsChanged(accounts) {
     currentAccount = null;
     signer = null;
     contract = null;
+
+    authorizedInsurer = null;
+    correctNetwork = false;
+    currentPolicy = null;
+    currentPolicyId = null;
+    transactionPending = false;
 
     elements.accountValue.textContent = "Neprijungta";
     elements.connectionStatus.textContent = "Neprisijungta";
