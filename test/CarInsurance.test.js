@@ -311,4 +311,91 @@ describe("CarInsurance", function () {
 
     expect((await insurance.getPolicy(1)).state).to.equal(0n);
   });
+
+  it("neleidžia įsigyti poliso, kai klientui nepakanka ETH įmokai ir gas mokesčiui", async function () {
+    const { insurance, client } = await setup();
+
+    const originalClientBalance = await ethers.provider.getBalance(
+      client.address,
+    );
+
+    await ethers.provider.send("hardhat_setBalance", [
+      client.address,
+      ethers.toQuantity(premium),
+    ]);
+
+    const contractAddress = await insurance.getAddress();
+    const contractBalanceBefore = await ethers.provider.getBalance(
+      contractAddress,
+    );
+
+    let failed = false;
+
+    try {
+      await insurance.connect(client).buyPolicy(1, {
+        value: premium,
+      });
+    } catch (error) {
+      failed = true;
+    }
+
+    expect(failed).to.equal(true);
+    expect((await insurance.getPolicy(1)).state).to.equal(0n);
+
+    expect(await ethers.provider.getBalance(contractAddress)).to.equal(
+      contractBalanceBefore,
+    );
+
+    await ethers.provider.send("hardhat_setBalance", [
+      client.address,
+      ethers.toQuantity(originalClientBalance),
+    ]);
+  });
+
+  it("neleidžia patvirtinti žalos, kai sutarties balanso nepakanka visai išmokai", async function () {
+    const { insurance, client, assessor } = await setup();
+
+    await insurance.connect(client).buyPolicy(1, {
+      value: premium,
+    });
+
+    await insurance.connect(client).submitClaim(1, claim, "Avarija");
+
+    const contractAddress = await insurance.getAddress();
+
+    await ethers.provider.send("hardhat_setBalance", [
+      contractAddress,
+      ethers.toQuantity(ethers.parseEther("0.5")),
+    ]);
+
+    const clientBalanceBefore = await ethers.provider.getBalance(
+      client.address,
+    );
+
+    await expect(insurance.connect(assessor).approveClaim(1)).to.be.reverted;
+
+    expect((await insurance.getPolicy(1)).state).to.equal(2n);
+
+    expect(await ethers.provider.getBalance(contractAddress)).to.equal(
+      ethers.parseEther("0.5"),
+    );
+
+    expect(await ethers.provider.getBalance(client.address)).to.equal(
+      clientBalanceBefore,
+    );
+  });
+
+  it("neleidžia neįgaliotam asmeniui sukurti poliso", async function () {
+    const { insurance, client, assessor, stranger } = await setup();
+
+    await expect(
+      insurance
+        .connect(stranger)
+        .createPolicy(client.address, assessor.address, "BMW 320", premium, {
+          value: reserve,
+        }),
+    ).to.be.reverted;
+
+    expect(await insurance.policyCount()).to.equal(1n);
+  });
 });
