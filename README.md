@@ -29,10 +29,6 @@ Tikrinama, ar transakcija atmetama ir ar poliso skaitiklis `policyCount` nepasik
 
 Keli ekranvaizdžiai patobulintų pranešimų pateikimo:
 
-![alt text](image.png)
-![alt text](image-1.png)
-![alt text](image-2.png)
-
 **Transakcijos būsenos atvaizdavimas**: Naudotojui aiškiau parodomas sėkmingos transakcijos pranešimas, kada ji yra patvirtinta MetaMask piniginėje.
 
 **MetaMask transakcijos atšaukimas**: Papildytas klaidų apdorojimas, kad naudotojui būtų pateikiamas aiškus pranešimas, kai jis pats atšaukia transakciją piniginėje.
