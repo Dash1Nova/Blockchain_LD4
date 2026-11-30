@@ -2,8 +2,6 @@
 
 ## v0.3
 
-## v0.3 – Projekto tobulinimas naudojant DI
-
 V0.3 versijoje pasirinkau dvi tobulinimo kryptis: `Automatizuotų testų išplėtimas` (todėl, kad v0.2 versijoje jau buvo pagrindiniai testai, tikrinantys įprastą draudimo proceso eigą, dalyvių teises, neteisingus duomenis ir poliso atšaukimą, tačiau norėjau patikrinti ir rečiau pasitaikančius (pvz., kaip sutartis elgiasi susidūrusi su nepakankamu pinigų kiekiu bei dar vienu neautorizuotu veiksmu, taip pat tikrinamos įgalioto draudiko teises situacijoje, kai sutarties balanso nepakanka visai išmokai atlikti.) scenarijus.) ir `DApp klaidų apdorojimo bei naudotojo informavimo tobulinimas` (todėl, kad svarbu ne tik užtikrinti, jog nepavykusios transakcijos nepakeistų išmaniosios sutarties būsenos, bet ir aiškiai informuoti naudotoją apie nesėkmės priežastį).
 
 ### Automatizuotų testų papildymas
