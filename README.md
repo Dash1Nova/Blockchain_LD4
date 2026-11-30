@@ -1,5 +1,17 @@
 # Blockchain_LD4
 
+## GUI veiksmų sąsaja su išmaniosios sutarties funkcijomis
+
+Vartotojo sąsajoje (GUI) atliekami veiksmai yra susieti su atitinkamomis išmaniosios sutarties funkcijomis:
+
+- Piniginės prijungimas – prisijungiama prie „MetaMask“ ir nustatoma vartotojo paskyra.
+- Draudimo poliso sukūrimas – kviečiama sutarties funkcija createPolicy().
+- Polisų peržiūra – funkcijos getPolicy() ir getPolicyCount().
+- Žalos prašymo pateikimas – kviečiama submitClaim().
+- Žalos prašymo patvirtinimas arba atmetimas – naudojama approveClaim() arba rejectClaim().
+- Išmokos išmokėjimas – kviečiama payClaim().
+- Operacijų istorijos peržiūra – nuskaitomi sutarties įvykiai (events) ir operacijų duomenys.
+
 ## v0.3
 
 V0.3 versijoje pasirinkau dvi tobulinimo kryptis: `Automatizuotų testų išplėtimas` (todėl, kad v0.2 versijoje jau buvo pagrindiniai testai, tikrinantys įprastą draudimo proceso eigą, dalyvių teises, neteisingus duomenis ir poliso atšaukimą, tačiau norėjau patikrinti ir rečiau pasitaikančius (pvz., kaip sutartis elgiasi susidūrusi su nepakankamu pinigų kiekiu bei dar vienu neautorizuotu veiksmu, taip pat tikrinamos įgalioto draudiko teises situacijoje, kai sutarties balanso nepakanka visai išmokai atlikti.) scenarijus.) ir `DApp klaidų apdorojimo bei naudotojo informavimo tobulinimas` (todėl, kad svarbu ne tik užtikrinti, jog nepavykusios transakcijos nepakeistų išmaniosios sutarties būsenos, bet ir aiškiai informuoti naudotoją apie nesėkmės priežastį).
