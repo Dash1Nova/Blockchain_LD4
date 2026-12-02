@@ -57,9 +57,8 @@ Procese dalyvauja trys šalys (demonstruojamos skirtingomis Ethereum paskyromis)
 
 - **1 veiksmas (`createPolicy`):** Draudikas sukuria polisą ir į sutartį perveda maksimalios išmokos rezervą.
 - **2 veiksmas (`buyPolicy`):** Klientas aktyvuoja draudimą, sumokėdamas polise nustatytą įmoką.
-- **3a / 3b veiksmai (`cancelByInsurer` / `cancelByClient`):** Alternatyvios atšaukimo eigos – draudikas gali atšaukti dar nenupirktą polisą, o klientas gali nutraukti aktyvų polisą su 20 % bauda.
-- **4 veiksmas (`submitClaim`):** Klientas užregistruoja draudiminį įvykį, nurodydamas remonto sumą ir aprašymą.
-- **5a / 5b veiksmai (`approveClaim` / `rejectClaim`):** Ekspertas užbaigia procesą – patvirtinus žalą, sutartis padalina lėšas tarp kliento ir draudiko, o atmetus – visas lėšas grąžina draudikui.
+- **3 veiksmas (`submitClaim`):** Klientas užregistruoja draudiminį įvykį, nurodydamas remonto sumą ir aprašymą.
+- - **4 veiksmas (`approveClaim`):** Ekspertas įvertina situaciją ir iškviečia patvirtinimo funkciją. Klientui pervedama žalos suma, draudikui grąžinamas nepanaudotas rezervo likutis kartu su kliento sumokėta įmoka.
 
 ## Ką užtikrina sutartis, kokios prielaidos/apribojimai lieka
 
